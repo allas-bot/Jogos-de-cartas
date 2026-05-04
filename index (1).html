@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Card Match - Jogo de Memória</title>
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg: #0c0c1d;
+    --card-back: linear-gradient(135deg, #1e1b4b, #0f172a);
+    --radius: 14px;
+  }
+
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: #fff;
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .bg-orb {
+    position: fixed;
+    border-radius: 50%;
+    filter: blur(80px);
+    pointer-events: none;
+    z-index: 0;
+  }
+  .bg-orb--1 { width: 500px; height: 500px; top: -150px; left: -150px; background: rgba(139,92,246,0.08); animation: pulse-slow 6s ease-in-out infinite alternate; }
+  .bg-orb--2 { width: 400px; height: 400px; bottom: -100px; right: -100px; background: rgba(6,182,212,0.08); animation: pulse-slow 6s ease-in-out infinite alternate 2s; }
+  .bg-orb--3 { width: 300px; height: 300px; top: 40%; left: 50%; transform: translate(-50%, -50%); background: rgba(168,85,247,0.05); animation: pulse-slow 6s ease-in-out infinite alternate 4s; }
+
+  @keyframes pulse-slow {
+    0% { opacity: 0.6; }
+    100% { opacity: 1; }
+  }
+
+  .app {
+    position: relative;
+    z-index: 1;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+
+  .screen { display: none; width: 100%; max-width: 580px; opacity: 1; }
+  .screen.active { display: block; animation: screen-in 0.35s ease; }
+
+  @keyframes screen-in {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .menu-title { text-align: center; margin-bottom: 40px; }
+  .menu-title .icon { font-size: 72px; display: block; margin-bottom: 12px; }
+  .menu-title h1 {
+    font-size: 2.4rem;
+    font-weight: 800;
+    background: linear-gradient(135deg, #a78bfa, #f472b6, #22d3ee);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .menu-title p { color: rgba(255,255,255,0.35); font-size: 0.9rem; margin-top: 6px; }
+
+  .diff-list { display: flex; flex-direction: column; gap: 12px; margin-bottom: 32px; }
+
+  .diff-btn {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 20px 22px;
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 16px;
+    background: rgba(255,255,255,0.04);
+    color: #fff;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 1rem;
+    text-align: left;
+    transition: all 0.3s ease;
+  }
+  .diff-btn:hover {
+    border-color: rgba(139,92,246,0.4);
+    background: rgba(255,255,255,0.08);
+    box-shadow: 0 0 30px rgba(139,92,246,0.1);
+    transform: translateY(-1px);
+  }
+  .diff-btn .label { font-weight: 600; font-size: 1.1rem; }
+  .diff-btn .desc { font-size: 0.82rem; color: rgba(255,255,255,0.4); margin-top: 2px; }
+  .diff-btn .right { display: flex; align-items: center; gap: 10px; position: relative; z-index: 1; }
+  .diff-btn .best-badge {
+    font-size: 0.72rem; color: #fbbf24; background: rgba(251,191,36,0.1);
+    padding: 4px 10px; border-radius: 8px;
+  }
+  .diff-btn .arrow {
+    width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;
+    border-radius: 50%; background: rgba(255,255,255,0.08);
+    font-size: 0.9rem; color: rgba(255,255,255,0.5); transition: all 0.3s;
+  }
+  .diff-btn:hover .arrow { background: rgba(139,92,246,0.3); color: #fff; }
+
+  .menu-hint { text-align: center; color: rgba(255,255,255,0.2); font-size: 0.75rem; line-height: 1.8; }
+
+  .top-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .top-bar button {
+    background: none; border: none; color: rgba(255,255,255,0.4);
+    cursor: pointer; font-family: inherit; font-size: 0.85rem; transition: color 0.2s;
+  }
+  .top-bar button:hover { color: rgba(255,255,255,0.8); }
+  .top-bar .diff-label {
+    font-size: 0.7rem; text-transform: uppercase; letter-spacing: 3px; color: rgba(255,255,255,0.25);
+  }
+
+  .stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+  .stat-box {
+    background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.05);
+    border-radius: 12px; padding: 10px 8px; text-align: center;
+  }
+  .stat-box .stat-label {
+    font-size: 0.6rem; text-transform: uppercase; letter-spacing: 1.5px;
+    color: rgba(255,255,255,0.3); margin-bottom: 4px;
+  }
+  .stat-box .stat-value { font-size: 1.2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .stat-box .stat-value.green { color: #34d399; }
+  .stat-box .stat-value.amber { color: #fbbf24; }
+
+  .progress-track { height: 6px; background: rgba(255,255,255,0.05); border-radius: 99px; margin-bottom: 20px; overflow: hidden; }
+  .progress-fill {
+    height: 100%; border-radius: 99px;
+    background: linear-gradient(90deg, #8b5cf6, #06b6d4);
+    transition: width 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .card-grid { display: grid; gap: 10px; margin: 0 auto; }
+
+  .card-container {
+    perspective: 800px; cursor: pointer;
+    -webkit-tap-highlight-color: transparent; user-select: none;
+  }
+  .card {
+    position: relative; width: 100%; aspect-ratio: 1;
+    transform-style: preserve-3d;
+    transition: transform 0.45s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .card.flipped { transform: rotateY(180deg); }
+
+  .card-face {
+    position: absolute; inset: 0; border-radius: var(--radius);
+    display: flex; align-items: center; justify-content: center;
+    backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  }
+
+  .card-back {
+    background: var(--card-back);
+    border: 2px solid rgba(255,255,255,0.08);
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .card-back .q-mark { font-size: 1.8rem; font-weight: 800; color: rgba(255,255,255,0.12); }
+  .card-container:hover .card-back {
+    border-color: rgba(139,92,246,0.35);
+    box-shadow: 0 0 20px rgba(139,92,246,0.1);
+  }
+
+  .card-front {
+    transform: rotateY(180deg);
+    border: 2px solid rgba(255,255,255,0.15);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+  }
+  .card-front .emoji { font-size: 2.2rem; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3)); }
+
+  .card.matched .card-front {
+    border-color: rgba(52,211,153,0.5);
+    box-shadow: 0 0 24px rgba(52,211,153,0.25);
+    animation: match-pop 0.4s ease;
+  }
+  @keyframes match-pop {
+    0% { transform: rotateY(180deg) scale(1); }
+    50% { transform: rotateY(180deg) scale(1.08); }
+    100% { transform: rotateY(180deg) scale(1); }
+  }
+
+  .card.shake { animation: card-shake 0.4s ease; }
+  @keyframes card-shake {
+    0%, 100% { transform: rotateY(180deg) translateX(0); }
+    20% { transform: rotateY(180deg) translateX(-5px); }
+    40% { transform: rotateY(180deg) translateX(5px); }
+    60% { transform: rotateY(180deg) translateX(-3px); }
+    80% { transform: rotateY(180deg) translateX(3px); }
+  }
+
+  .card-container { animation: card-enter 0.35s ease backwards; }
+  @keyframes card-enter {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .combo-popup {
+    position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%);
+    padding: 8px 20px; border-radius: 99px;
+    background: linear-gradient(135deg, rgba(251,191,36,0.15), rgba(249,115,22,0.15));
+    border: 1px solid rgba(251,191,36,0.3);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    color: #fcd34d; font-weight: 700; font-size: 0.9rem;
+    z-index: 50; animation: combo-in 0.3s ease; pointer-events: none;
+  }
+  @keyframes combo-in {
+    from { opacity: 0; transform: translateX(-50%) translateY(10px) scale(0.9); }
+    to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+  }
+
+  .match-flash {
+    position: fixed; inset: 0; background: rgba(52,211,153,0.08);
+    pointer-events: none; z-index: 40; animation: flash-out 0.5s ease forwards;
+  }
+  @keyframes flash-out { from { opacity: 1; } to { opacity: 0; } }
+
+  .win-content { text-align: center; }
+  .win-content .trophy { font-size: 72px; display: block; margin-bottom: 12px; }
+  .win-content h2 {
+    font-size: 2rem; font-weight: 800;
+    background: linear-gradient(135deg, #fcd34d, #f59e0b, #fcd34d);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  }
+  .win-content .subtitle { color: rgba(255,255,255,0.4); font-size: 0.9rem; margin-top: 4px; margin-bottom: 24px; }
+
+  .stars-row { display: flex; justify-content: center; gap: 8px; margin-bottom: 24px; }
+  .star { font-size: 2.5rem; animation: star-in 0.4s ease backwards; }
+  .star.dimmed { filter: grayscale(1); opacity: 0.25; transform: scale(0.7); }
+  @keyframes star-in {
+    from { transform: scale(0) rotate(-30deg); }
+    to { transform: scale(1) rotate(0); }
+  }
+
+  .win-stats {
+    background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 16px; padding: 24px; margin-bottom: 24px;
+  }
+  .win-stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; text-align: left; }
+  .win-stat-label { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 1.5px; color: rgba(255,255,255,0.3); margin-bottom: 4px; }
+  .win-stat-value { font-size: 1.5rem; font-weight: 700; }
+  .win-stat-value.purple { color: #a78bfa; }
+  .win-stat-value.amber { color: #fbbf24; }
+  .new-record {
+    margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.08);
+    color: #fbbf24; font-size: 0.85rem; font-weight: 600;
+  }
+
+  .win-actions { display: flex; gap: 12px; }
+  .btn {
+    flex: 1; padding: 14px 20px; border-radius: 12px; border: none;
+    font-family: inherit; font-size: 0.95rem; font-weight: 600;
+    cursor: pointer; transition: all 0.2s ease;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, #7c3aed, #8b5cf6);
+    color: #fff; box-shadow: 0 6px 20px rgba(124,58,237,0.3);
+  }
+  .btn-primary:hover { box-shadow: 0 8px 28px rgba(124,58,237,0.45); transform: translateY(-1px); }
+  .btn-secondary {
+    background: rgba(255,255,255,0.08); color: #fff; border: 1px solid rgba(255,255,255,0.1);
+  }
+  .btn-secondary:hover { background: rgba(255,255,255,0.12); }
+
+  @media (max-width: 500px) {
+    .menu-title h1 { font-size: 1.8rem; }
+    .menu-title .icon { font-size: 56px; }
+    .stats-row { gap: 6px; }
+    .stat-box { padding: 8px 4px; }
+    .stat-box .stat-value { font-size: 1rem; }
+    .card-grid { gap: 7px; }
+    .card-back .q-mark { font-size: 1.3rem; }
+    .card-front .emoji { font-size: 1.6rem; }
+  }
+</style>
+</head>
+<body>
+
+<div class="bg-orb bg-orb--1"></div>
+<div class="bg-orb bg-orb--2"></div>
+<div class="bg-orb bg-orb--3"></div>
+
+<div class="app">
+
+  <div id="menu-screen" class="screen active">
+    <div class="menu-title">
+      <span class="icon">🃏</span>
+      <h1>Card Match</h1>
+      <p>Encontre todos os pares de cartas idênticas</p>
+    </div>
+    <div class="diff-list">
+      <button class="diff-btn" onclick="startGame('easy')">
+        <div><div class="label">Fácil</div><div class="desc">6 pares · 4x3</div></div>
+        <div class="right"><span class="best-badge" id="best-easy" style="display:none"></span><span class="arrow">→</span></div>
+      </button>
+      <button class="diff-btn" onclick="startGame('medium')">
+        <div><div class="label">Médio</div><div class="desc">8 pares · 4x4</div></div>
+        <div class="right"><span class="best-badge" id="best-medium" style="display:none"></span><span class="arrow">→</span></div>
+      </button>
+      <button class="diff-btn" onclick="startGame('hard')">
+        <div><div class="label">Difícil</div><div class="desc">12 pares · 6x4</div></div>
+        <div class="right"><span class="best-badge" id="best-hard" style="display:none"></span><span class="arrow">→</span></div>
+      </button>
+    </div>
+    <div class="menu-hint">
+      <p>Clique em duas cartas para revelá-las</p>
+      <p>Encontre os pares idênticos para vencer</p>
+      <p>Combos consecutivos dão pontos extras!</p>
+    </div>
+  </div>
+
+  <div id="game-screen" class="screen">
+    <div class="top-bar">
+      <button onclick="goToMenu()">← Voltar</button>
+      <span class="diff-label" id="game-diff-label"></span>
+      <button onclick="restartGame()">Reiniciar ↻</button>
+    </div>
+    <div class="stats-row">
+      <div class="stat-box"><div class="stat-label">Jogadas</div><div class="stat-value" id="stat-moves">0</div></div>
+      <div class="stat-box"><div class="stat-label">Pares</div><div class="stat-value green" id="stat-pairs">0/0</div></div>
+      <div class="stat-box"><div class="stat-label">Tempo</div><div class="stat-value" id="stat-time">0:00</div></div>
+      <div class="stat-box"><div class="stat-label">Combo</div><div class="stat-value amber" id="stat-combo">-</div></div>
+    </div>
+    <div class="progress-track"><div class="progress-fill" id="progress-fill" style="width:0%"></div></div>
+    <div class="card-grid" id="card-grid"></div>
+  </div>
+
+  <div id="win-screen" class="screen">
+    <div class="win-content">
+      <span class="trophy">🏆</span>
+      <h2>Parabéns!</h2>
+      <p class="subtitle">Você encontrou todos os pares!</p>
+      <div class="stars-row" id="stars-row"></div>
+      <div class="win-stats">
+        <div class="win-stats-grid">
+          <div><div class="win-stat-label">Pontuação</div><div class="win-stat-value purple" id="win-score">0</div></div>
+          <div><div class="win-stat-label">Jogadas</div><div class="win-stat-value" id="win-moves">0</div></div>
+          <div><div class="win-stat-label">Tempo</div><div class="win-stat-value" id="win-time">0:00</div></div>
+          <div><div class="win-stat-label">Combo Máx.</div><div class="win-stat-value amber" id="win-combo">x0</div></div>
+        </div>
+        <div class="new-record" id="new-record" style="display:none">🎉 Novo recorde!</div>
+      </div>
+      <div class="win-actions">
+        <button class="btn btn-primary" onclick="restartGame()">🔄 Jogar Novamente</button>
+        <button class="btn btn-secondary" onclick="goToMenu()">🏠 Menu</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+var CARD_DATA = [
+  { emoji: '🦊', bg: 'linear-gradient(135deg, #f97316, #ef4444)' },
+  { emoji: '🐉', bg: 'linear-gradient(135deg, #10b981, #0d9488)' },
+  { emoji: '🦋', bg: 'linear-gradient(135deg, #8b5cf6, #9333ea)' },
+  { emoji: '🌊', bg: 'linear-gradient(135deg, #06b6d4, #2563eb)' },
+  { emoji: '🔥', bg: 'linear-gradient(135deg, #ef4444, #ea580c)' },
+  { emoji: '💎', bg: 'linear-gradient(135deg, #38bdf8, #6366f1)' },
+  { emoji: '🌙', bg: 'linear-gradient(135deg, #6366f1, #7c3aed)' },
+  { emoji: '🌸', bg: 'linear-gradient(135deg, #f472b6, #e11d48)' },
+  { emoji: '🍀', bg: 'linear-gradient(135deg, #22c55e, #059669)' },
+  { emoji: '⚡', bg: 'linear-gradient(135deg, #facc15, #d97706)' },
+  { emoji: '🎯', bg: 'linear-gradient(135deg, #f87171, #ec4899)' },
+  { emoji: '🎪', bg: 'linear-gradient(135deg, #d946ef, #9333ea)' }
+];
+
+var DIFFICULTY = {
+  easy:   { cols: 4, rows: 3, label: 'Fácil' },
+  medium: { cols: 4, rows: 4, label: 'Médio' },
+  hard:   { cols: 6, rows: 4, label: 'Difícil' }
+};
+
+var currentDiff = 'medium';
+var cards = [];
+var flipped = [];
+var matched = [];
+var moves = 0;
+var matchCount = 0;
+var combo = 0;
+var maxCombo = 0;
+var totalPairs = 0;
+var timeElapsed = 0;
+var timerInterval = null;
+var isLocked = false;
+var score = 0;
+
+function shuffle(arr) {
+  var a = arr.slice();
+  for (var i = a.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1));
+    var tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+  }
+  return a;
+}
+
+function formatTime(s) {
+  var m = Math.floor(s / 60);
+  var sec = s % 60;
+  return m + ':' + (sec < 10 ? '0' : '') + sec;
+}
+
+function calcScore() {
+  var base = matchCount * 100;
+  var comboB = maxCombo * 50;
+  var timeP = Math.max(0, timeElapsed * 2);
+  var moveP = Math.max(0, (moves - totalPairs) * 10);
+  return Math.max(0, base + comboB - timeP - moveP);
+}
+
+function getStars() {
+  var ratio = moves / totalPairs;
+  if (ratio <= 1.5) return 3;
+  if (ratio <= 2.5) return 2;
+  return 1;
+}
+
+function getBestScores() {
+  try { return JSON.parse(localStorage.getItem('cardMatch_best') || '{}'); }
+  catch(e) { return {}; }
+}
+
+function saveBestScore(diff, s) {
+  var best = getBestScores();
+  if (!best[diff] || s > best[diff]) {
+    best[diff] = s;
+    try { localStorage.setItem('cardMatch_best', JSON.stringify(best)); } catch(e) {}
+    return true;
+  }
+  return false;
+}
+
+function showScreen(id) {
+  var screens = document.querySelectorAll('.screen');
+  for (var i = 0; i < screens.length; i++) {
+    screens[i].classList.remove('active');
+  }
+  document.getElementById(id + '-screen').classList.add('active');
+}
+
+function goToMenu() {
+  clearInterval(timerInterval);
+  timerInterval = null;
+  updateBestBadges();
+  showScreen('menu');
+}
+
+function updateBestBadges() {
+  var best = getBestScores();
+  var diffs = ['easy','medium','hard'];
+  for (var i = 0; i < diffs.length; i++) {
+    var d = diffs[i];
+    var el = document.getElementById('best-' + d);
+    if (best[d]) {
+      el.textContent = 'Recorde: ' + best[d];
+      el.style.display = '';
+    } else {
+      el.style.display = 'none';
+    }
+  }
+}
+
+function startGame(diff) {
+  currentDiff = diff;
+  var config = DIFFICULTY[diff];
+  totalPairs = (config.cols * config.rows) / 2;
+
+  var selected = shuffle(CARD_DATA).slice(0, totalPairs);
+  var pairs = [];
+  for (var i = 0; i < selected.length; i++) {
+    pairs.push({ id: i * 2, pairId: i, emoji: selected[i].emoji, bg: selected[i].bg });
+    pairs.push({ id: i * 2 + 1, pairId: i, emoji: selected[i].emoji, bg: selected[i].bg });
+  }
+  cards = shuffle(pairs);
+
+  flipped = [];
+  matched = [];
+  moves = 0;
+  matchCount = 0;
+  combo = 0;
+  maxCombo = 0;
+  timeElapsed = 0;
+  isLocked = false;
+  score = 0;
+
+  document.getElementById('game-diff-label').textContent = config.label;
+
+  var grid = document.getElementById('card-grid');
+  grid.innerHTML = '';
+  grid.style.gridTemplateColumns = 'repeat(' + config.cols + ', 1fr)';
+  grid.style.maxWidth = (config.cols * 100) + 'px';
+
+  for (var idx = 0; idx < cards.length; idx++) {
+    (function(card, index) {
+      var container = document.createElement('div');
+      container.className = 'card-container';
+      container.style.animationDelay = (index * 0.03) + 's';
+
+      var cardEl = document.createElement('div');
+      cardEl.className = 'card';
+      cardEl.id = 'card-' + card.id;
+
+      var back = document.createElement('div');
+      back.className = 'card-face card-back';
+      back.innerHTML = '<span class="q-mark">?</span>';
+
+      var front = document.createElement('div');
+      front.className = 'card-face card-front';
+      front.style.background = card.bg;
+      front.innerHTML = '<span class="emoji">' + card.emoji + '</span>';
+
+      cardEl.appendChild(back);
+      cardEl.appendChild(front);
+      container.appendChild(cardEl);
+
+      container.addEventListener('click', function() { handleFlip(card.id); });
+      grid.appendChild(container);
+    })(cards[idx], idx);
+  }
+
+  updateStats();
+  showScreen('game');
+
+  clearInterval(timerInterval);
+  timerInterval = setInterval(function() {
+    timeElapsed++;
+    document.getElementById('stat-time').textContent = formatTime(timeElapsed);
+  }, 1000);
+}
+
+function restartGame() {
+  startGame(currentDiff);
+}
+
+function handleFlip(cardId) {
+  if (isLocked) return;
+
+  var card = null;
+  for (var i = 0; i < cards.length; i++) {
+    if (cards[i].id === cardId) { card = cards[i]; break; }
+  }
+  if (!card) return;
+
+  for (var j = 0; j < matched.length; j++) {
+    if (matched[j] === card.pairId) return;
+  }
+  for (var k = 0; k < flipped.length; k++) {
+    if (flipped[k] === cardId) return;
+  }
+
+  document.getElementById
